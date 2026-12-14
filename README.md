@@ -1,160 +1,178 @@
 # AdzeKit
 
-**Human tools for a stack that outpaced biology.**
+Markdown habits for people and their agents.
 
-The adze is older than writing. Your stack is younger than your phone. AdzeKit bridges them — a markdown-native, runtime-agnostic substrate for human-being functioning with agents.
+A **shed** is a folder of Markdown that you, your AI agents, and your phone all
+read and edit. It holds **records** (your days, commitments, projects, notes)
+and **skills** (how you want recurring work done). Agents do the work; git
+carries it between devices. The CLI has five commands, no dependencies, and no
+AI. Read [PHILOSOPHY.md](PHILOSOPHY.md) for why.
 
-You haven't evolved much since the Pleistocene. The cortex still chokes on parallel commitments, decision fatigue, opaque tool history. Meanwhile your agents can fan out across a hundred contexts in a single turn. AdzeKit is the prosthetic that keeps you legible to yourself while they work.
-
-## What It Is
-
-**The Backbone** — a spec for organizing your work as plain markdown. Any folder that follows it is a *shed*. See [backbone-spec/schema.md](backbone-spec/schema.md).
-
-**The Package** — Python tools (a CLI, no LLM coupling) that operate on any conforming shed.
-
-**The Skills** — runtime-agnostic markdown skill specs in `src/adzekit/skills/`. Each skill describes *what* needs to happen (Goal / Inputs / Process / Outputs); adapters describe *how* their host runtime executes it.
-
-**The Adapters** — `adapters/claude-code/` is the runtime. Other `adapters/<name>/` directories will host integrations (Telegram bridge, Gmail, Calendar, etc.) — each composable, each independently install/uninstall/status.
-
-## Install
+## Start
 
 ```bash
-git clone https://github.com/AdzeKit/AdzeKit.git
-cd AdzeKit
-uv pip install -e ".[dev]"
+uv tool install git+https://github.com/AdzeKit/AdzeKit
+adze init ~/shed --remote git@github.com:you/shed.git   # private repo
+adze sync
 ```
 
-## Quick Start
+On every other computer, run the same `init` command. An empty folder gets a
+clone of your shed. Then open the folder in any agent (Claude Code, Codex,
+Cursor, Gemini CLI) and say "run daily start".
 
-```bash
-adzekit init ~/my-shed             # Create a shed
-export ADZEKIT_SHED=~/my-shed      # Point to it
+## Commands
 
-adzekit today                      # Open today's daily note
-adzekit add-loop "Send estimate"   # Track a commitment
-adzekit status                     # Shed health at a glance
-adzekit sweep                      # Archive completed loops
+| Command | Does |
+|---|---|
+| `adze init [PATH] [--remote URL] [--name NAME]` | Create, join, or refresh a shed. Safe to re-run. |
+| `adze today` | Create today's note, carry unfinished intentions forward, sweep ticked loops, archive dailies past the cutoff. |
+| `adze status` | One-screen health: loops open/overdue/stale, projects vs. cap. |
+| `adze review` | Write this week's review scaffold with the decisions to make. |
+| `adze sync` | Commit, rebase onto the remote, push. |
 
-adzekit drafts list                # Review pending agent proposals
-adzekit drafts show 1              # Preview body + provenance of draft #1
-adzekit drafts accept 1            # Promote draft #1 to backbone
-adzekit drafts dismiss 2           # Discard draft #2
-adzekit drafts rollback            # Undo the most recent accept
-adzekit drafts gc                  # Archive stale drafts
+Inside a shed, a command acts on that shed. Anywhere else, it acts on every shed
+registered on this machine; `-w NAME` picks one. Everything else (adding a loop,
+logging, moving a project) is an ordinary edit to a Markdown file, made by you or
+an agent.
 
-adzekit graph build                # Compile the knowledge graph
-adzekit graph orphans              # Find unlinked knowledge notes
+## The shed
 
-adzekit cadence install            # Schedule morning/evening/weekly rituals
-adzekit cadence status             # Verify plists are loaded into launchd
+```text
+shed/
+├── AGENTS.md            the contract every agent reads (generated block + your notes)
+├── CLAUDE.md, GEMINI.md import AGENTS.md
+├── SOUL.md              your objectives and principles (yours; agents read it)
+├── .adzekit             your limits: max_active_projects, max_daily_tasks, ...
+├── daily/2026-09-29.md  ## Intention · ## Log · ## Reflection
+├── loops/active.md      - [ ] (S) [2026-09-29] What I owe, to whom (2026-10-01)
+├── loops/archive.md     ticked loops, grouped by the day they were swept
+├── projects/*.md        active projects; archive/ for finished or dropped work
+├── knowledge/*.md       durable notes, [[linked]] and #tagged
+├── reviews/             weekly reviews and reports
+└── skills/<name>/SKILL.md  your repeatable procedures (linked into .claude/skills)
 ```
 
-### Flag precedence
+Folders appear when they first get a file.
 
-The shed path is resolved in priority order:
-
-1. `--shed <path>` (command-line flag, wins over everything)
-2. `ADZEKIT_SHED=<path>` environment variable
-3. `~/.config/adzekit/config` (written by `adzekit set-shed`)
-4. `~/adzekit` (default)
-
-The `.adzekit` marker file in the shed root signals "this is a shed";
-operating on a directory without one prints a helpful init hint.
-
-### Cadence (always-on rituals)
-
-```bash
-adzekit cadence install      # daily-start 07:30 + daily-close 17:30 +
-                             # weekly-review Fri 16:00 + drafts-gc Sun 09:00
-adzekit cadence status       # file-on-disk vs loaded-into-launchd per plist
-adzekit cadence uninstall    # remove all four plists
-```
-
-The cadence layer respects the deep-work window declared in
-`knowledge/soul.md`. During the window, triggered skills write drafts
-silently and suppress notifications until the window closes. See
-[Philosophy: Protect Deep Work](docs/philosophy.md).
-
-## Eight Principles
-
-1. **Cap work-in-progress.** 3 active projects. 5 daily tasks. No exceptions, only trade-offs. *(Context-switching has measurable cortical cost.)*
-2. **Close every loop.** Every commitment gets a response within 24 hours. Silence is never acceptable. *(Zeigarnik: open loops consume working memory.)*
-3. **Protect deep work.** One 90+ minute uninterrupted block daily. *(Attention-switching cost is wetware, not preference.)*
-4. **Review, don't accumulate.** Weekly review: act, schedule, or close. *(Decision fatigue compounds with backlog.)*
-5. **System comes to you — on a cadence.** Morning briefing, evening close, weekly review — anchored to circadian cues, not willpower. *(Rituals beat reminders; chronobiology beats discipline.)*
-6. **Graph over similarity.** Explicit typed connections over fuzzy keyword matching. *(Associative memory beats keyword retrieval.)*
-7. **Legibility over memory.** Agent work leaves a markdown trail you can read, diff, trust. Opaque sessions and vector stores are the failure mode this prevents. *(Source monitoring; Johnson 1993.)*
-8. **The shed compounds.** Repeated workbench patterns distill into skills. The system sharpens from your usage. *(Chunking / procedural consolidation — repeated cognitive sequences migrate from working memory into compiled procedure.)*
-
-## Architecture
-
-```
-adzekit/
-├── src/adzekit/skills/        runtime-agnostic skill specs (markdown)
-├── src/adzekit/                pure-Python CLI, parser, modules — zero LLM calls
-├── adapters/claude-code/       Claude Code execution profile (plugin agents, slash commands)
-├── adapters/<integration>/     (planned) Telegram bridge, Gmail, Calendar, …
-├── backbone-spec/              the shed contract — file layout, frontmatter, provenance
-└── docs/                       philosophy, roadmap, integration designs
-```
-
-The shed has three zones:
-
-- **Backbone** (human-owned, git-tracked) — `daily/`, `loops/`, `projects/`, `knowledge/`, `reviews/`, `skills/`. The agent never writes here directly.
-- **Graph** (agent-compiled, git-tracked) — `graph/entities.md`, `graph/relations.md`, `graph/index.md`. Derived from the backbone via `adzekit graph build`.
-- **Workbench** (agent-writable, git-ignored) — `drafts/`, `stock/`. AI proposes here. The human promotes via `adzekit drafts accept`.
-
-Drafts carry a provenance header (skill, trigger, input hashes, parent draft, body SHA). `drafts/INBOX.md` is the protocol queue — every pending decision in one file.
-
-## Your Kit Is Yours
-
-The core ships **only** generic cognitive-prosthetic skills — `capture`, `daily-start`, `daily-close`, `weekly-review`, `inbox-triage`, `slack-capture`, `loop-momentum`, `graph-update`, `distill`. No customer tables, no Salesforce, no Databricks, no domain assumptions.
-
-Domain skills — the persona-specific ones for *your* job — live in *your* workspace at `.claude/commands/` (or your adapter's equivalent). They extend the generics by injecting context (your customer table, your priority channels, your evidence sources). The skill spec doesn't care.
-
-That separation is the difference between *a tool that fits you* and *a tool that you fit yourself to.*
-
-## Knowledge Graph
-
-Backbone files are immutable source code; the graph layer compiles them into a structured, interlinked index ([Karpathy's LLM Wiki pattern](https://karpathy.ai/)). Declare typed relationships in knowledge notes:
-
-```markdown
-# Vector Search
-
-#vector-search #concept
-
-**is-a:** [[retrieval-method]]
-**part-of:** [[retrieval-augmented-generation]]
-**uses:** [[embedding-model]], [[ann-index]]
-**relates-to:** [[knowledge-graphs]], [[feature-store]]
-```
-
-`[[WikiLink]]` anywhere in the body auto-generates a `relates-to` edge. `adzekit graph build` compiles the full graph; `adzekit graph query <slug>` returns compressed entity context.
+**What `init` owns.** `init` writes a marked block into `AGENTS.md`,
+`CLAUDE.md`, `GEMINI.md`, `.gitignore`, and `.gitattributes`. The block is
+generated from the same constants and settings the CLI uses, so the
+instructions agents read always match the formats the code parses. Re-running
+`init` (for example after an upgrade, or after changing `.adzekit`) rewrites
+only those blocks. Everything outside them is yours. Starter skills and the `SOUL.md`
+stub are copied once and are yours from then on.
 
 ## Skills
 
-Skills live in `src/adzekit/skills/` as runtime-agnostic markdown. The Claude Code adapter at `adapters/claude-code/` translates each into a slash command + plugin agent workers.
+A skill is a Markdown procedure: *how* you want a recurring job done, written
+once so any agent can do it the same way. Each lives in `skills/<name>/SKILL.md`
+in the open Agent Skills format: a two-line header (`name`, `description`), then
+plain steps. `init` starts you with `daily-start`, `daily-close`,
+`weekly-review`, and `capture`, moves any older flat `skills/<name>.md` into
+that layout, and symlinks every skill into `.claude/skills/` so harnesses find
+them without shims. Skills describe file formats, not CLI commands, so they keep
+working whatever runtime reads them. When a skill needs email, chat, a CRM or a
+calendar, it uses your agent's own tools.
 
-| Skill | What it does |
-|-------|-------------|
-| `/capture` | Append a timestamped line to today's daily note |
-| `/daily-start` | Morning briefing with focus line, carried loops, stale drafts |
-| `/daily-close` | Evening wrap — what closed, what carries (workspace skill) |
-| `/weekly-review` | Generate review from loops, projects, and daily logs |
-| `/inbox-triage` | Classify, label, draft replies for inbox messages |
-| `/slack-capture` | Durable knowledge sweep over configured chat channels |
-| `/loop-momentum` | Cross-reference loops against configured evidence sources |
-| `/graph-update` | Compile the knowledge graph; enrich notes; surface orphans |
-| `/distill` | Detect repeated draft-edit patterns, propose new skills |
+## Run it on a schedule
 
-## Docs
+AdzeKit has no scheduler. Use your agent platform's. With Omnigent, create an
+automation that runs in the shed folder on a connected host, for example every
+Friday at 15:00:
 
-- [Backbone Spec](backbone-spec/schema.md) — the contract your shed follows
-- [Philosophy](docs/philosophy.md) — why these principles, why this design
-- [Roadmap](docs/roadmap.md) — what's done, what's next
-- [Delegation Pattern](docs/delegation-pattern.md) — the adapter contract
-- [Deployment](docs/deployment.md) — running the 24/7 Telegram gateway on a Mac or VPS
+> Read `AGENTS.md`, then run `skills/weekly-review/SKILL.md` unattended.
 
-## Mantra
+Give it the MCP services the skill reads (calendar, chat, CRM) and a per-run cost
+cap. The contract's **Unattended runs** rule keeps the run read-only outside the
+shed and turns every decision into a proposal; you make the decisions in your
+next interactive pass. Cron or CI work the same way: a prompt, a folder, a time.
 
-Files first. Rituals second. AI third. Provenance throughout.
+## Memory, not a database
+
+The shed is persistent memory in plain files. Any harness (Claude Code, Codex,
+Cursor, an Omnigent session) reads it the same way, and any database, vector
+index, or memory service can be built *from* it, but none replaces it: if the
+service goes away, the files still work in any editor, and git still has every
+change. Point new tools at the files; don't move the files into the tool.
+
+## Several sheds
+
+One system doesn't have to mean one repository. Data has owners: your employer
+owns customer work, and you own the rest of your life. Keep a shed for each, with
+the same format, the same skills habit, and the same CLI:
+
+```bash
+adze init ~/sheds/life --name life --remote git@github.com:you/life.git
+adze init ~/sheds/work --name work --remote <your employer's approved git host>
+adze status        # both sheds
+adze -w work sync  # just one
+```
+
+Each shed's name is stored in its `.adzekit` file, so it travels to every device.
+Each shed's `AGENTS.md` tells agents to keep records in the shed they belong to.
+Cloud agents open one repository at a time, which enforces the boundary for you.
+When something you learned at work generalizes, rewrite it without customer
+detail into your life shed's `knowledge/`. That's the part you keep when you
+change jobs.
+
+## Sync
+
+Your shed has to reach three kinds of client:
+
+| Client | Examples | Sees the shed through |
+|---|---|---|
+| Local agents | Claude Code, Codex CLI, Cursor, Gemini CLI, Omnigent on a connected host | the folder itself |
+| Phone | Obsidian + Obsidian Git plugin; Working Copy on iOS | a git clone |
+| Cloud agents | Claude Code on the web, Codex cloud | the hosted repository |
+
+Git is the one channel all three understand, so a private git remote is the
+hub. `adze sync` is built so it can run unattended:
+
+- **Concurrent edits merge.** Record folders (`daily/`, `loops/`, `projects/`,
+  `knowledge/`, `reviews/`) use git's `union` merge. When your phone and your
+  laptop both append to today's log, both lines are kept. The one cost: if
+  both change the *same* loop, you'll see both versions as two lines, and you
+  delete one.
+- **It never leaves a mess.** If git truly can't combine two changes (say, both
+  devices rewrote the same skill), sync aborts, keeps your work committed
+  locally, and names the file. The repository is never left mid-rebase.
+- **Only `origin` is pushed to.** Rename a remote (for example to
+  `parked`) and that shed syncs locally until you add an `origin` again.
+- **Agents sync themselves.** `AGENTS.md` tells every agent to run
+  `adze sync` before starting and after finishing. On your phone, turn on
+  the Git plugin's auto pull and push.
+
+Cloud agents usually work on a branch and open a pull request instead of
+pushing to `main`. Merge it from your phone, and the next sync brings it home.
+
+Two things to avoid:
+
+- **Don't put the shed inside iCloud Drive, Dropbox, or Google Drive.** Those
+  services sync the files under `.git` independently and can corrupt the
+  repository. Git already does the syncing.
+- **Keep raw material out of git.** Transcripts, PDFs, and exports go in
+  `stock/`, which is ignored. Make `stock` a symlink into a synced drive folder
+  (for example `ln -s ~/Library/CloudStorage/<drive>/shed-stock stock`), so the
+  files sync through the drive, stay out of git, and are still readable by
+  local agents. Only `stock/` lives in the drive; the repository never does.
+
+## TODO
+
+- **Union merge can resurrect or duplicate records.** Record folders merge with
+  `merge=union`, so conflicting edits are concatenated rather than reported. A
+  loop ticked and swept on one device while another edits the same line comes
+  back in `loops/active.md`. Two devices that each create the same day's note
+  interleave duplicate `# date`, `## Intention`, and `## Log` headings, and only
+  the first `## Intention` is read, so the other device's intentions are ignored.
+  Options: a custom merge driver for loops and daily notes, or creating today's
+  note only after a pull.
+
+## Development
+
+```bash
+uv pip install -e ".[dev]"
+pytest -q && ruff check src tests
+```
+
+Versions before 1.0 (graph, drafts, MCP servers, Telegram gateway) are
+available at the `legacy-v0` tag.
