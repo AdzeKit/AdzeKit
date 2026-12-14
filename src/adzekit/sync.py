@@ -45,6 +45,11 @@ def sync(ws: Workspace, message: str | None = None) -> list[str]:
         raise WorkspaceError(f"A git {op} is already in progress in {ws.root}. "
                              f"Finish it or run `git {op} --abort`, then sync again.")
 
+    # Check the branch before committing, so nothing lands on a detached HEAD.
+    branch = _git(ws, "branch", "--show-current").stdout.strip()
+    if not branch:
+        raise WorkspaceError("HEAD is detached; check out a branch before syncing.")
+
     steps = []
     _git(ws, "add", "-A")
     if _git(ws, "diff", "--cached", "--quiet").returncode != 0:
@@ -59,9 +64,6 @@ def sync(ws: Workspace, message: str | None = None) -> list[str]:
     if "origin" not in _git(ws, "remote").stdout.split():
         return steps + ["no origin remote; kept local"]
     remote = "origin"
-    branch = _git(ws, "branch", "--show-current").stdout.strip()
-    if not branch:
-        raise WorkspaceError("HEAD is detached; check out a branch before syncing.")
 
     for attempt in range(2):
         fetch = _git(ws, "fetch", "-q", remote)
@@ -85,7 +87,7 @@ def sync(ws: Workspace, message: str | None = None) -> list[str]:
         push = _git(ws, "push", "-q", "-u", remote, branch)
         if push.returncode == 0:
             return steps + ["pushed"]
-        if attempt == 0 and ("rejected" in push.stderr or "fetch first" in push.stderr):
-            continue  # someone pushed between our fetch and push; go around once more
-        raise WorkspaceError(f"git push failed: {_first_line(push)}")
+        if not ("rejected" in push.stderr or "fetch first" in push.stderr):
+            raise WorkspaceError(f"git push failed: {_first_line(push)}")
+        # Someone pushed between our fetch and push: go around once more.
     raise WorkspaceError("The remote kept moving; sync again in a moment.")

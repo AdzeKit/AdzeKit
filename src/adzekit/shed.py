@@ -89,9 +89,8 @@ def register(name: str, root: Path) -> bool:
     for line in lines:
         key, sep, value = line.partition("=")
         same_key = sep and key.strip() == name
-        same_legacy = sep and key.strip() in _LEGACY_KEYS and (
-            Path(value.strip()).expanduser().resolve() == root)
-        if not (same_key or same_legacy):
+        same_root = sep and Path(value.strip()).expanduser().resolve() == root
+        if not (same_key or same_root):  # a rename replaces the old name's line
             kept.append(line)
     new = "\n".join([*kept, f"{name} = {root}"]) + "\n"
     if config.is_file() and config.read_text(encoding="utf-8") == new:
@@ -444,6 +443,13 @@ def link_skills(ws: Workspace) -> list[str]:
 
 # --- init ----------------------------------------------------------------
 
+SHED_NAME = r"[a-z0-9][a-z0-9-]*"
+
+
+def slug(text: str) -> str:
+    """A folder name as a shed name: ``My_Life Notes`` → ``my-life-notes``."""
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
@@ -454,6 +460,11 @@ def init(root: str | Path, remote: str | None = None,
     """Create or refresh a shed. Idempotent; never touches text outside managed blocks."""
     root = Path(root).expanduser().resolve()
     changed: list[str] = []
+    # Check the name before writing anything, so a bad name leaves no half-made shed.
+    default = read_kv(root / MARKER).get("name") or slug(root.name)
+    for candidate in (name, default):
+        if candidate is not None and not re.fullmatch(SHED_NAME, candidate):
+            raise WorkspaceError("Shed names are lowercase letters, digits, and hyphens.")
 
     if remote and (not root.exists() or not any(root.iterdir())):
         result = subprocess.run(["git", "clone", remote, str(root)], capture_output=True, text=True)
@@ -475,8 +486,8 @@ def init(root: str | Path, remote: str | None = None,
         marker.write_text("".join(f"{k} = {v}\n" for k, v in DEFAULTS.items()), encoding="utf-8")
         changed.append(MARKER)
     settings = read_kv(marker)
-    shed_name = name or settings.get("name") or root.name
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", shed_name):
+    shed_name = name or settings.get("name") or default  # a cloned shed keeps its name
+    if not re.fullmatch(SHED_NAME, shed_name):
         raise WorkspaceError("Shed names are lowercase letters, digits, and hyphens.")
     if settings.get("name") != shed_name:
         lines = [ln for ln in marker.read_text(encoding="utf-8").splitlines()

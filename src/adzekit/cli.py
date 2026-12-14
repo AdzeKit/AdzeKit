@@ -7,7 +7,7 @@ import sys
 from datetime import date
 
 from adzekit import __version__, records
-from adzekit.shed import Workspace, WorkspaceError, block_version, init
+from adzekit.shed import Workspace, WorkspaceError, block_version, init, registry
 from adzekit.sync import sync
 
 
@@ -21,7 +21,10 @@ def _each(args: argparse.Namespace, *, always_header: bool = False):
 
 
 def cmd_init(args: argparse.Namespace) -> None:
-    ws, changed = init(args.path or args.workspace or ".", remote=args.remote, name=args.name)
+    target = args.path or args.workspace or "."
+    if not args.path and args.workspace in registry():  # -w names a registered shed
+        target = registry()[args.workspace]
+    ws, changed = init(target, remote=args.remote, name=args.name)
     print(f"Shed {ws.name}: {ws.root}")
     for item in changed:
         print(f"  {item}")

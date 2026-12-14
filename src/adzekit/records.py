@@ -32,8 +32,8 @@ _LOOP = re.compile(
 )
 _OPEN_TASK = re.compile(r"^- \[ \] (.+)$")
 _DONE_TASK = re.compile(r"^- \[[xX]\] (.+)$")
-# Project activity: log entries may be dated YYYY-MM-DD or YYYYMMDD.
-_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{8})\b")
+# Project activity: a log entry ``- 2026-09-28: ...`` or ``- 20260928: ...``.
+_LOG_DATE = re.compile(r"^\s*- (\d{4}-\d{2}-\d{2}|\d{8})\b")
 _ARCHIVE_HEADING = re.compile(r"^## (\d{4}-\d{2}-\d{2})\s*$")
 
 
@@ -89,8 +89,8 @@ def sweep(ws: Workspace, today: date) -> list[str]:
     if not done:
         return []
     swept = [lines[i] for i in sorted(done)]
-    write_atomic(path, "\n".join(line for i, line in enumerate(lines) if i not in done) + "\n")
 
+    # Archive first: a failure in between leaves a duplicate, never a lost loop.
     archive_path = ws.path(LOOPS_ARCHIVE)
     archive = (archive_path.read_text(encoding="utf-8").rstrip()
                if archive_path.is_file() else "# Archived Loops")
@@ -99,6 +99,7 @@ def sweep(ws: Workspace, today: date) -> list[str]:
     if last != heading:
         archive += f"\n\n{heading}"
     write_atomic(archive_path, archive + "\n" + "\n".join(swept) + "\n")
+    write_atomic(path, "\n".join(line for i, line in enumerate(lines) if i not in done) + "\n")
     return swept
 
 
@@ -186,7 +187,11 @@ def active_projects(ws: Workspace, today: date) -> list[Project]:
     for path in sorted(ws.path(PROJECTS_DIR).glob("*.md")):
         text = path.read_text(encoding="utf-8")
         first = text.split("\n", 1)[0]
-        dates = [d for raw in _ISO_DATE.findall(text) if (d := _date(raw)) and d <= today]
+        lines = text.splitlines()
+        bounds = section(lines, "Log")
+        log = lines[bounds[0] + 1 : bounds[1]] if bounds else lines
+        dates = [d for ln in log if (m := _LOG_DATE.match(ln))
+                 and (d := _date(m[1])) and d <= today]
         title = first[2:].strip() if first.startswith("# ") else path.stem
         projects.append(Project(path.stem, title, max(dates) if dates else None))
     return projects
@@ -245,7 +250,9 @@ def build_review(ws: Workspace, day: date) -> str:
             closed.append(parsed[0].title)
 
     h = health(ws, day)
-    stale = [f"[ ] {lp.title} — open {lp.age(day)}d → act / schedule / drop" for lp in h.stale]
+    stale = [f"[ ] {lp.title} — "
+             + (f"open {lp.age(day)}d" if lp.opened else f"overdue since {lp.due}")
+             + " → act / schedule / drop" for lp in h.stale]
     quiet = [f"[ ] {p.slug} — last dated {p.last_touched or 'never'} → continue / archive"
              for p in h.quiet]
     return (

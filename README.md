@@ -156,6 +156,17 @@ Two things to avoid:
   files sync through the drive, stay out of git, and are still readable by
   local agents. Only `stock/` lives in the drive; the repository never does.
 
+## TODO
+
+- **Union merge can resurrect or duplicate records.** Record folders merge with
+  `merge=union`, so conflicting edits are concatenated rather than reported. A
+  loop ticked and swept on one device while another edits the same line comes
+  back in `loops/active.md`. Two devices that each create the same day's note
+  interleave duplicate `# date`, `## Intention`, and `## Log` headings, and only
+  the first `## Intention` is read, so the other device's intentions are ignored.
+  Options: a custom merge driver for loops and daily notes, or creating today's
+  note only after a pull.
+
 ## Development
 
 ```bash

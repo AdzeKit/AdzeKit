@@ -337,3 +337,79 @@ def test_sync_keeps_going_when_one_shed_fails(tmp_path, capsys):
 def test_shed_names_are_validated(tmp_path):
     with pytest.raises(WorkspaceError, match="lowercase"):
         init(tmp_path / "x", name="My Life")
+
+
+# --- review fixes ----------------------------------------------------------
+
+
+def test_folder_names_become_shed_names(tmp_path):
+    assert init(tmp_path / "My_Work Shed")[0].name == "my-work-shed"
+    with pytest.raises(WorkspaceError, match="lowercase"):
+        init(tmp_path / "bad", name="Bad Name")
+    assert not (tmp_path / "bad").exists()  # nothing half-made
+
+
+def test_rename_replaces_the_registry_line(tmp_path):
+    from adzekit.shed import registry
+    init(tmp_path / "a")
+    init(tmp_path / "a", name="b")
+    assert registry() == {"b": (tmp_path / "a").resolve()}
+    assert Workspace.find("b").root == (tmp_path / "a").resolve()
+
+
+def test_review_names_overdue_loops_without_an_opened_date(ws):
+    (ws.root / "loops/active.md").write_text("- [ ] fix thing (2020-01-01)\n")
+    review = records.build_review(ws, MON)
+    assert "fix thing — overdue since 2020-01-01" in review and "None" not in review
+
+
+def test_sweep_keeps_loops_when_the_archive_write_fails(ws):
+    active = ws.root / "loops/active.md"
+    active.write_text("- [x] done thing\n- [ ] open thing\n")
+    (ws.root / "loops/archive.md").mkdir()  # a folder where the archive file goes
+    with pytest.raises(OSError):
+        records.sweep(ws, MON)
+    assert "done thing" in active.read_text()
+
+
+def test_init_by_registered_name_refreshes_that_shed(ws, tmp_path, monkeypatch):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert main(["-w", "shed", "init"]) == 0
+    assert not (elsewhere / "shed").exists()
+
+
+def test_sync_refuses_detached_head_before_committing(ws):
+    sync(ws)
+    git(ws.root, "checkout", "-q", "--detach")
+    head = git(ws.root, "rev-parse", "HEAD")
+    (ws.root / "loops/active.md").write_text("- [ ] new\n")
+    with pytest.raises(WorkspaceError, match="detached"):
+        sync(ws)
+    assert git(ws.root, "rev-parse", "HEAD") == head  # nothing committed
+
+
+def test_last_touched_reads_only_log_entries(ws):
+    (ws.root / "projects").mkdir()
+    note = ("# Acme\n\n## Context\nKicked off 2026-09-27, see /run/20260926.\n\n"
+            "## Log\n- 2026-09-10: call\n- 20260912: (backfill) demo\n")
+    (ws.root / "projects/acme.md").write_text(note)
+    [project] = records.active_projects(ws, MON)
+    assert project.last_touched == date(2026, 9, 12)
+
+
+def test_push_rejected_twice_says_the_remote_kept_moving(two_devices, monkeypatch):
+    import adzekit.sync as sync_module
+    laptop, _ = two_devices
+    real = sync_module._git
+
+    def fake(ws, *args):
+        if args[:1] == ("push",):
+            return subprocess.CompletedProcess(args, 1, "", "! [rejected] (fetch first)")
+        return real(ws, *args)
+
+    monkeypatch.setattr(sync_module, "_git", fake)
+    (laptop.root / "loops/active.md").write_text("- [ ] x\n")
+    with pytest.raises(WorkspaceError, match="kept moving"):
+        sync(laptop)
