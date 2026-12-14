@@ -49,6 +49,20 @@ So a shed has no backlog. A project is alive this week or it's archived. The arc
 
 It is not an agent runtime, an integration hub, a scheduler, or a knowledge graph. Earlier versions were all four (see the `legacy-v0` tag); each cost more attention to maintain than it saved. Integrations belong to your agent. The shed owns only the formats — records and skills — that agents read and write.
 
+## The shed in an agent factory
+
+Agent platforms such as Omnigent now own the parts AdzeKit gave up: harnesses, models, policies, schedules, and run history. A factory still needs memory that outlives any one session or harness, and judgment about what is worth doing. That is the shed:
+
+| Factory needs | The shed provides |
+|---|---|
+| A goal | `SOUL.md` — objectives and principles |
+| Workflows | `skills/<name>/SKILL.md` — procedures any harness loads |
+| Durable state | records — daily notes, loops, projects, knowledge |
+| Artifacts | `reviews/` — reports and proposals a run leaves behind |
+| A human gate | the interactive pass, where proposals become decisions |
+
+Run status and transcripts stay in the platform; the shed keeps only what a person would want to read next week. Memory services and databases are welcome as indexes over the files, never as the source of truth.
+
 ## Test for anything new
 
 1. **Does it still work if I edit the files by hand?** If not, it's too clever.

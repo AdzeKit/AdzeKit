@@ -41,6 +41,7 @@ an agent.
 shed/
 ├── AGENTS.md            the contract every agent reads (generated block + your notes)
 ├── CLAUDE.md, GEMINI.md import AGENTS.md
+├── SOUL.md              your objectives and principles (yours; agents read it)
 ├── .adzekit             your limits: max_active_projects, max_daily_tasks, ...
 ├── daily/2026-09-29.md  ## Intention · ## Log · ## Reflection
 ├── loops/active.md      - [ ] (S) [2026-09-29] What I owe, to whom (2026-10-01)
@@ -48,7 +49,7 @@ shed/
 ├── projects/*.md        active projects; archive/ for finished or dropped work
 ├── knowledge/*.md       durable notes, [[linked]] and #tagged
 ├── reviews/             weekly reviews and reports
-└── skills/*.md          your repeatable procedures
+└── skills/<name>/SKILL.md  your repeatable procedures (linked into .claude/skills)
 ```
 
 Folders appear when they first get a file.
@@ -58,17 +59,41 @@ Folders appear when they first get a file.
 generated from the same constants and settings the CLI uses, so the
 instructions agents read always match the formats the code parses. Re-running
 `init` (for example after an upgrade, or after changing `.adzekit`) rewrites
-only those blocks. Everything outside them is yours. Starter skills are copied
-once and are yours from then on.
+only those blocks. Everything outside them is yours. Starter skills and the `SOUL.md`
+stub are copied once and are yours from then on.
 
 ## Skills
 
 A skill is a Markdown procedure: *how* you want a recurring job done, written
-once so any agent can do it the same way. `init` starts you with
-`daily-start`, `daily-close`, `weekly-review`, and `capture`. To add one, drop
-a file in `skills/`. Skills describe file formats, not CLI commands, so they
-keep working whatever runtime reads them. When a skill needs email, chat, a CRM
-or a calendar, it uses your agent's own tools.
+once so any agent can do it the same way. Each lives in `skills/<name>/SKILL.md`
+in the open Agent Skills format: a two-line header (`name`, `description`), then
+plain steps. `init` starts you with `daily-start`, `daily-close`,
+`weekly-review`, and `capture`, moves any older flat `skills/<name>.md` into
+that layout, and symlinks every skill into `.claude/skills/` so harnesses find
+them without shims. Skills describe file formats, not CLI commands, so they keep
+working whatever runtime reads them. When a skill needs email, chat, a CRM or a
+calendar, it uses your agent's own tools.
+
+## Run it on a schedule
+
+AdzeKit has no scheduler. Use your agent platform's. With Omnigent, create an
+automation that runs in the shed folder on a connected host, for example every
+Friday at 15:00:
+
+> Read `AGENTS.md`, then run `skills/weekly-review/SKILL.md` unattended.
+
+Give it the MCP services the skill reads (calendar, chat, CRM) and a per-run cost
+cap. The contract's **Unattended runs** rule keeps the run read-only outside the
+shed and turns every decision into a proposal; you make the decisions in your
+next interactive pass. Cron or CI work the same way: a prompt, a folder, a time.
+
+## Memory, not a database
+
+The shed is persistent memory in plain files. Any harness (Claude Code, Codex,
+Cursor, an Omnigent session) reads it the same way, and any database, vector
+index, or memory service can be built *from* it, but none replaces it: if the
+service goes away, the files still work in any editor, and git still has every
+change. Point new tools at the files; don't move the files into the tool.
 
 ## Several sheds
 
@@ -96,7 +121,7 @@ Your shed has to reach three kinds of client:
 
 | Client | Examples | Sees the shed through |
 |---|---|---|
-| Local agents | Claude Code, Codex CLI, Cursor, Gemini CLI | the folder itself |
+| Local agents | Claude Code, Codex CLI, Cursor, Gemini CLI, Omnigent on a connected host | the folder itself |
 | Phone | Obsidian + Obsidian Git plugin; Working Copy on iOS | a git clone |
 | Cloud agents | Claude Code on the web, Codex cloud | the hosted repository |
 

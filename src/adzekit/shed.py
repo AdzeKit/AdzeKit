@@ -32,6 +32,12 @@ LOOPS_ARCHIVE = "loops/archive.md"
 PROJECTS_DIR = "projects"
 REVIEWS_DIR = "reviews"
 SKILLS_DIR = "skills"
+SOUL_FILE = "SOUL.md"
+SKILL_FILE = "SKILL.md"
+# Where harnesses look for project skills; init links each shed skill there.
+SKILL_LINK_DIRS = (".claude/skills",)
+# How agents date log entries; the parser reads both.
+LOG_DATES = ("YYYY-MM-DD", "YYYYMMDD")
 RECORD_DIRS = ("daily", "loops", "projects", "knowledge", "reviews")
 
 
@@ -144,6 +150,11 @@ class Workspace:
         except ValueError:
             return DEFAULTS[key]
 
+    @property
+    def log_date(self) -> str:
+        raw = read_kv(self.root / MARKER).get("log_date", LOG_DATES[0])
+        return raw if raw in LOG_DATES else LOG_DATES[0]
+
     def path(self, relative: str) -> Path:
         return self.root / relative
 
@@ -199,10 +210,18 @@ def agents_contract(ws: Workspace) -> str:
 # Shed
 
 This folder is the **{ws.name}** shed: plain Markdown shared by a person and every
-agent that helps them. It holds **records** (their state) and **skills** (how they
-want recurring work done). Read this whole file before working here. A person may
+agent that helps them. It is their persistent memory: **records** (their state)
+and **skills** (how they want recurring work done). These files are the source of
+truth; any index, database, or memory service built from them is a cache. Read
+this whole file before working here. A person may
 keep several sheds; keep each record in the shed it belongs to, and never copy
 content between sheds unless they ask.
+
+## Soul
+
+`{SOUL_FILE}` is mine: the objectives this shed serves and the principles I work
+by. Read it before you plan, prioritize, or review, and weigh choices against it.
+Weekly reviews grade the week against its objectives. Don't edit it unless I ask.
 
 ## Records
 
@@ -224,9 +243,11 @@ content between sheds unless they ask.
 
 ## Skills
 
-`{SKILLS_DIR}/*.md` are procedures. When I name one ("run daily start",
-"/weekly-review"), read `{SKILLS_DIR}/<name>.md` and follow it. If I ask for
-something I'll clearly ask for again, offer to save it as a new skill.
+Each skill is a procedure in `{SKILLS_DIR}/<name>/{SKILL_FILE}`: a header with
+`name` and `description`, then plain steps (the open Agent Skills format, so any
+harness can load it). When I name one ("run daily start", "/weekly-review"), read
+it and follow it. If I ask for something I'll clearly ask for again, offer to save
+it as a new skill.
 
 ## Rules
 
@@ -234,13 +255,23 @@ something I'll clearly ask for again, offer to save it as a new skill.
    finish. If it reports a problem, stop and tell me.
 2. **Edit the files directly**, in the formats above, in small changes. Git is
    the undo button.
-3. **Keep it plain.** No frontmatter, IDs, or new folders unless I ask.
+3. **Keep it plain.** No frontmatter, IDs, or new folders unless I ask. A
+   skill's two-line header is the one exception.
 4. **Don't invent.** If it isn't in these files or a source you checked, say so.
-5. **Date what you add.** Log entries start with `YYYY-MM-DD:`.
+5. **Date what you add.** Log entries start with `{ws.log_date}:`. Filenames,
+   headings, and loop dates stay `YYYY-MM-DD`.
 6. **Respect the limits.** When something new competes for a full daily list or
    the project cap, propose a trade-off instead of exceeding it.
 7. **Close loops explicitly.** Tick it, or rewrite it with a new date and reason.
 8. **Be brief.** I may be reading on a phone.
+
+## Unattended runs
+
+When a scheduler (an Omnigent automation, cron, a CI job) runs a skill and nobody
+is watching: read anything, but write only to this shed. Take no outward action
+(no sending, posting, CRM writes, or email changes). Don't ask and don't decide
+for me: write each choice as a proposal in the skill's report, and don't tick,
+reschedule, or drop loops. Sync first and last as usual; git is the undo.
 
 ## CLI
 
@@ -265,8 +296,26 @@ GITIGNORE = """
 # stopping on a conflict. Instructions (AGENTS.md, skills) merge normally.
 GITATTRIBUTES = "\n".join(f"{d}/**/*.md merge=union" for d in RECORD_DIRS)
 
+SOUL = """# Soul
+
+What this shed is for. Agents read it before planning or reviewing; only I edit it.
+
+## Objectives
+
+<!-- 3-5 outcomes this shed serves this year, each with how you'd know it moved. -->
+
+## Principles
+
+<!-- A few short rules you work by: what to say no to, what "done" means. -->
+"""
+
 SKILLS = {
-    "daily-start": f"""# Daily start
+    "daily-start": f"""---
+name: daily-start
+description: Create today's note and choose intentions; decide each stale or overdue loop.
+---
+
+# Daily start
 
 **Goal:** today's note with intentions I actually chose.
 
@@ -279,7 +328,12 @@ SKILLS = {
    more compete than the cap allows, show me the trade-off.
 4. Reply with the list and nothing else.
 """,
-    "daily-close": f"""# Daily close
+    "daily-close": f"""---
+name: daily-close
+description: Close the day: tick intentions, capture new loops, log project progress, reflect.
+---
+
+# Daily close
 
 **Goal:** leave nothing open in my head overnight.
 
@@ -290,7 +344,12 @@ SKILLS = {
 4. Write two or three lines under `## Reflection`: what moved, what's stuck,
    the first thing to do tomorrow.
 """,
-    "weekly-review": f"""# Weekly review
+    "weekly-review": f"""---
+name: weekly-review
+description: Decide stale loops and quiet projects, grade the week against SOUL.md, plan next.
+---
+
+# Weekly review
 
 **Goal:** every stale loop and quiet project gets a decision.
 
@@ -299,10 +358,18 @@ SKILLS = {
    or drop. Projects: continue or archive (move the file) — there is no backlog,
    so a project is either alive this week or filed. Apply each answer as I give it.
 3. If active projects exceed the cap, ask me which to archive.
-4. Draft up to three **Next week** checkboxes and let me edit them.
-5. Ask me one reflection question; record the answer under `## Reflection`.
+4. Grade the week against each objective in `{SOUL_FILE}`: one line each, with
+   the evidence, or "nothing this week". Write it under `## Objectives`.
+5. Draft up to three **Next week** checkboxes, aimed at the weakest objective,
+   and let me edit them.
+6. Ask me one reflection question; record the answer under `## Reflection`.
 """,
-    "capture": f"""# Capture
+    "capture": f"""---
+name: capture
+description: Turn a thread, meeting notes, or memo into loops, project logs, and knowledge.
+---
+
+# Capture
 
 **Goal:** turn something messy (a thread, meeting notes, a memo) into the right
 lines in the right files.
@@ -317,6 +384,62 @@ lines in the right files.
 4. Keep long originals out of notes: save them under `stock/<slug>/` and link.
 """,
 }
+
+
+# --- skills --------------------------------------------------------------
+
+
+def _skill_description(text: str, fallback: str) -> str:
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("**Goal:**"):
+            para = [line.removeprefix("**Goal:**")]
+            for more in lines[i + 1:]:
+                if not more.strip():
+                    break
+                para.append(more)
+            return " ".join(" ".join(para).split())
+    heading = next((ln[2:].strip() for ln in text.splitlines() if ln.startswith("# ")), "")
+    return heading or fallback
+
+
+def _yaml_scalar(text: str) -> str:
+    """Quote a one-line value when plain YAML would misread it."""
+    text = " ".join(text.split())
+    if ": " in text or " #" in text or text[:1] in "\"'[]{}&*!|>%@`,?:-":
+        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return text
+
+
+def migrate_skills(ws: Workspace) -> list[str]:
+    """Move flat ``skills/<name>.md`` files into ``skills/<name>/SKILL.md`` with a header."""
+    changed = []
+    for flat in sorted(ws.path(SKILLS_DIR).glob("*.md")):
+        target = flat.parent / flat.stem / SKILL_FILE
+        if target.exists():
+            continue
+        text = flat.read_text(encoding="utf-8")
+        if not text.startswith("---\n"):
+            desc = _yaml_scalar(_skill_description(text, flat.stem))
+            text = f"---\nname: {flat.stem}\ndescription: {desc}\n---\n\n{text}"
+        write_atomic(target, text)
+        flat.unlink()
+        changed.append(f"{SKILLS_DIR}/{flat.name} → {SKILLS_DIR}/{flat.stem}/{SKILL_FILE}")
+    return changed
+
+
+def link_skills(ws: Workspace) -> list[str]:
+    """Symlink each shed skill into the folders harnesses read. Never replaces a real file."""
+    changed = []
+    for skill in sorted(ws.path(SKILLS_DIR).glob(f"*/{SKILL_FILE}")):
+        for link_dir in SKILL_LINK_DIRS:
+            link = ws.path(link_dir) / skill.parent.name
+            if link.exists() or link.is_symlink():
+                continue
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.relpath(skill.parent, link.parent))
+            changed.append(f"{link_dir}/{skill.parent.name} → {SKILLS_DIR}/{skill.parent.name}")
+    return changed
 
 
 # --- init ----------------------------------------------------------------
@@ -387,15 +510,21 @@ def init(root: str | Path, remote: str | None = None,
             write_atomic(path, old + ("\n" if old and not old.endswith("\n") else "") + block)
             changed.append(name)
 
+    soul = ws.path(SOUL_FILE)
+    if not soul.exists():
+        write_atomic(soul, SOUL)
+        changed.append(SOUL_FILE)
     loops = ws.path(LOOPS_FILE)
     if not loops.exists():
         write_atomic(loops, "# Active Loops\n")
         changed.append(LOOPS_FILE)
+    changed += migrate_skills(ws)
     for name, text in SKILLS.items():
-        path = ws.path(f"{SKILLS_DIR}/{name}.md")
+        path = ws.path(f"{SKILLS_DIR}/{name}/{SKILL_FILE}")
         if not path.exists():
             write_atomic(path, text)
-            changed.append(f"{SKILLS_DIR}/{name}.md")
+            changed.append(f"{SKILLS_DIR}/{name}/{SKILL_FILE}")
+    changed += link_skills(ws)
 
     if register(shed_name, root):
         changed.append(f"registered {shed_name} in {global_config_path()}")

@@ -39,7 +39,12 @@ def test_init_generates_contract_and_is_idempotent(ws):
     assert f"adzekit:begin v{__version__}" in agents and "## About me" in agents
     assert "at most 5" in agents and "at most 3" in agents  # rendered from settings
     assert "@AGENTS.md" in (ws.root / "CLAUDE.md").read_text()
-    assert (ws.root / "skills/daily-start.md").is_file()
+    skill = (ws.root / "skills/daily-start/SKILL.md").read_text()
+    assert skill.startswith("---\nname: daily-start\n")
+    assert (ws.root / ".claude/skills/daily-start/SKILL.md").is_file()  # linked for harnesses
+    assert "## Unattended runs" in agents and "start with `YYYY-MM-DD:`" in agents
+    assert "## Objectives" in (ws.root / "SOUL.md").read_text()
+    assert "`SOUL.md` is mine" in agents
     assert (ws.root / ".git").is_dir()
     assert init(ws.root)[1] == []
 
@@ -59,11 +64,15 @@ def test_init_respects_existing_files(tmp_path):
     root.mkdir()
     (root / "CLAUDE.md").write_text("@AGENTS.md\n\nMy Claude notes.\n")
     (root / ".gitignore").write_text("*\n!*/\n!*.md\n")
-    (root / "skills").mkdir()
-    (root / "skills/daily-start.md").write_text("mine")
+    (root / "skills/daily-start").mkdir(parents=True)
+    (root / "skills/daily-start/SKILL.md").write_text("mine")
+    (root / ".claude/skills/capture").mkdir(parents=True)  # a real folder is never replaced
+    (root / "SOUL.md").write_text("my soul")
     init(root)
+    assert (root / "SOUL.md").read_text() == "my soul"
     assert (root / "CLAUDE.md").read_text() == "@AGENTS.md\n\nMy Claude notes.\n"
-    assert (root / "skills/daily-start.md").read_text() == "mine"
+    assert (root / "skills/daily-start/SKILL.md").read_text() == "mine"
+    assert not (root / ".claude/skills/capture").is_symlink()
     ignore = (root / ".gitignore").read_text()
     assert ignore.startswith("*\n") and ignore.index("!.adzekit") > ignore.index("*")
     # settings and merge rules must travel, even under an ignore-everything rule
@@ -157,6 +166,30 @@ def test_review_gathers_the_week(ws):
     assert not records.write_review(ws, date(2026, 10, 1))[1]
 
 
+def test_init_migrates_flat_skills(ws):
+    (ws.root / "skills/pulse.md").write_text("# Pulse\n\n**Goal:** a weekly\ndraft.\n\nSteps.\n")
+    (ws.root / "skills/triage.md").write_text("# Triage\n\n**Goal:** score: rank requests.\n")
+    changed = init(ws.root)[1]
+    assert any("skills/pulse.md →" in c for c in changed)
+    text = (ws.root / "skills/pulse/SKILL.md").read_text()
+    assert text.startswith("---\nname: pulse\ndescription: a weekly draft.\n---\n\n# Pulse")
+    assert not (ws.root / "skills/pulse.md").exists()
+    assert (ws.root / ".claude/skills/pulse").is_symlink()
+    triage = (ws.root / "skills/triage/SKILL.md").read_text()
+    assert 'description: "score: rank requests."' in triage
+
+
+def test_log_date_setting(ws):
+    marker = ws.root / ".adzekit"
+    marker.write_text(marker.read_text() + "log_date = YYYYMMDD\n")
+    init(ws.root)
+    assert "start with `YYYYMMDD:`" in (ws.root / "AGENTS.md").read_text()
+    (ws.root / "projects").mkdir()
+    (ws.root / "projects/acme.md").write_text("# Acme\n- 20260925: call\n- 2026-09-17: done\n")
+    [project] = records.active_projects(ws, MON)
+    assert project.last_touched == date(2026, 9, 25)
+
+
 def test_last_touched_ignores_future_dates(ws):
     (ws.root / "projects").mkdir()
     note = "# Acme\n- 2026-09-17: done\n- 2026-10-30: workshop\n"
@@ -203,13 +236,13 @@ def test_concurrent_appends_keep_both_lines(two_devices):
 def test_unmergeable_change_aborts_cleanly(two_devices):
     laptop, phone = two_devices
     for device, text in ((phone, "phone rules"), (laptop, "laptop rules")):
-        skill = device.root / "skills/capture.md"
+        skill = device.root / "skills/capture/SKILL.md"
         skill.write_text(skill.read_text().replace("# Capture", f"# Capture ({text})"))
     sync(phone)
-    with pytest.raises(WorkspaceError, match=r"Nothing was lost(.|\n)*skills/capture.md"):
+    with pytest.raises(WorkspaceError, match=r"Nothing was lost(.|\n)*skills/capture/SKILL.md"):
         sync(laptop)
     assert not (laptop.root / ".git/rebase-merge").exists()
-    assert "laptop rules" in (laptop.root / "skills/capture.md").read_text()
+    assert "laptop rules" in (laptop.root / "skills/capture/SKILL.md").read_text()
     assert git(laptop.root, "status", "--porcelain") == ""  # committed, not stranded
 
 

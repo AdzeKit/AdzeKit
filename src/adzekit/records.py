@@ -32,7 +32,8 @@ _LOOP = re.compile(
 )
 _OPEN_TASK = re.compile(r"^- \[ \] (.+)$")
 _DONE_TASK = re.compile(r"^- \[[xX]\] (.+)$")
-_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+# Project activity: log entries may be dated YYYY-MM-DD or YYYYMMDD.
+_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{8})\b")
 _ARCHIVE_HEADING = re.compile(r"^## (\d{4}-\d{2}-\d{2})\s*$")
 
 
